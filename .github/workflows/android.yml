@@ -1,0 +1,31 @@
+name: Build SKY DISASTER Android APK
+
+on:
+  workflow_dispatch:
+  push:
+    branches: [ main ]
+
+permissions:
+  contents: read
+
+jobs:
+  export-android:
+    runs-on: ubuntu-latest
+    container:
+      image: barichello/godot-ci:4.4.1
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+      - name: Prepare build directory
+        run: mkdir -p build
+      - name: Import project
+        run: godot --headless --editor --path . --quit
+      - name: Export debug APK
+        run: godot --headless --path . --export-debug "Android" build/SKY-DISASTER-debug.apk
+      - name: Upload APK artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: SKY-DISASTER-Android
+          path: build/SKY-DISASTER-debug.apk
+          if-no-files-found: error
+          retention-days: 14
