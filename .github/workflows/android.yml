@@ -1,3 +1,4 @@
+
 name: Build SKY DISASTER Android APK
 
 on:
@@ -13,19 +14,72 @@ jobs:
     runs-on: ubuntu-latest
     container:
       image: barichello/godot-ci:4.4.1
+    env:
+      ANDROID_HOME: /usr/lib/android-sdk
+      GODOT_ANDROID_KEYSTORE_DEBUG_PATH: /github/home/.android/debug.keystore
+      GODOT_ANDROID_KEYSTORE_DEBUG_USER: androiddebugkey
+      GODOT_ANDROID_KEYSTORE_DEBUG_PASSWORD: android
+
     steps:
       - name: Checkout
         uses: actions/checkout@v4
-      - name: Prepare build directory
+
+      - name: Install Java 17 and configure Godot
+        run: |
+          apt-get update
+          apt-get install -y openjdk-17-jdk-headless unzip curl
+          JAVA_HOME="$(dirname "$(dirname "$(readlink -f "$(command -v javac)")")")"
+          echo "JAVA_HOME=$JAVA_HOME" >> "$GITHUB_ENV"
+          echo "$JAVA_HOME/bin" >> "$GITHUB_PATH"
+          mkdir -p "$HOME/.config/godot" "$HOME/.android"
+          cat > "$HOME/.config/godot/editor_settings-4.tres" <<EOF
+          [resource]
+          export/android/java_sdk_path = "$JAVA_HOME"
+          export/android/android_sdk_path = "$ANDROID_HOME"
+          EOF
+          keytool -genkeypair -v \
+            -keystore "$HOME/.android/debug.keystore" \
+            -storepass android \
+            -alias androiddebugkey \
+            -keypass android \
+            -dname "CN=Android Debug,O=Android,C=US" \
+            -keyalg RSA -keysize 2048 -validity 10000
+
+      - name: Install Godot Android templates
+        run: |
+          curl -fL --retry 3 \
+            -o /tmp/templates.tpz \
+            https://github.com/godotengine/godot/releases/download/4.4.1-stable/Godot_v4.4.1-stable_export_templates.tpz
+          mkdir -p "$HOME/.local/share/godot/export_templates/4.4.1.stable"
+          mkdir -p /tmp/godot-templates
+          unzip -q /tmp/templates.tpz -d /tmp/godot-templates
+          cp /tmp/godot-templates/templates/android_debug.apk "$HOME/.local/share/godot/export_templates/4.4.1.stable/"
+          cp /tmp/godot-templates/templates/android_release.apk "$HOME/.local/share/godot/export_templates/4.4.1.stable/"
+          echo "4.4.1.stable" > "$HOME/.local/share/godot/export_templates/4.4.1.stable/version.txt"
+
+      - name: Install Android SDK components
+        run: |
+          yes | sdkmanager --sdk_root="$ANDROID_HOME" --licenses || true
+          sdkmanager --sdk_root="$ANDROID_HOME" \
+            "platform-tools" "platforms;android-34" "build-tools;34.0.0"
+
+      - name: Prepare build
         run: mkdir -p build
-      - name: Import project
+
+      - name: Import Godot project
         run: godot --headless --editor --path . --quit
-      - name: Export debug APK
+
+      - name: Export Android APK
         run: godot --headless --path . --export-debug "Android" build/SKY-DISASTER-debug.apk
-      - name: Upload APK artifact
+
+      - name: Verify APK
+        run: test -s build/SKY-DISASTER-debug.apk
+
+      - name: Upload APK
         uses: actions/upload-artifact@v4
         with:
           name: SKY-DISASTER-Android
           path: build/SKY-DISASTER-debug.apk
           if-no-files-found: error
           retention-days: 14
+
