@@ -82,10 +82,10 @@ func _build_aircraft() -> void:
 
 func _process(delta: float) -> void:
     if not damage_started:
-        roll_angle = lerpf(roll_angle, roll_input * 0.48, delta * 2.8)
+        roll_angle = lerpf(roll_angle, -roll_input * 0.48, delta * 2.8)
         pitch_angle = lerpf(pitch_angle, pitch_input * 0.22, delta * 2.0)
         speed = clampf(speed + throttle_input * delta * 18.0, 150.0, 320.0)
-        position.x += roll_input * delta * 23.0
+        position.x -= roll_input * delta * 23.0
         position.y += -pitch_input * delta * 13.0
         position.y = clampf(position.y, 25.0, 260.0)
         position.z -= delta * (speed / 20.0)
