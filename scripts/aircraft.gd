@@ -15,6 +15,7 @@ var throttle_input := 0.0
 var roll_angle := 0.0
 var pitch_angle := 0.0
 var visual_parts: Array[MeshInstance3D] = []
+var aircraft_model: Node3D
 var debris: Array[RigidBody3D] = []
 
 func _ready() -> void:
@@ -44,17 +45,22 @@ func set_control(axis: String, value: float) -> void:
         "throttle": throttle_input = value
 
 func _build_aircraft() -> void:
-    var metal = _material(Color(0.72, 0.78, 0.84), 0.32, 0.6)
-    var dark = _material(Color(0.12, 0.18, 0.24), 0.5)
-    _part(BoxMesh.new(), Vector3.ZERO, Vector3(2.2, 2.0, 25.0), metal)
-    _part(BoxMesh.new(), Vector3(0, 0, -1), Vector3(34, 0.65, 6.5), metal)
-    _part(BoxMesh.new(), Vector3(0, 1.2, 9.2), Vector3(12, 0.45, 3), dark)
-    _part(BoxMesh.new(), Vector3(0, 2.1, 9.4), Vector3(1, 3.8, 2.5), metal)
-    for side in [-1.0, 1.0]:
-        _part(CylinderMesh.new(), Vector3(side * 8.5, -1, -2), Vector3(1.1, 1.1, 4.5), dark)
+    var model_scene := load("res://assets/airplane_crj-900_cityjet.glb") as PackedScene
+
+    if model_scene != null:
+        aircraft_model = model_scene.instantiate() as Node3D
+        if aircraft_model != null:
+            add_child(aircraft_model)
+            aircraft_model.rotation.x = -PI / 2.0
+            aircraft_model.position.z = 17.3
+            aircraft_model.scale = Vector3.ONE * 9.5
+        else:
+            push_error("CRJ-900 model root is not Node3D")
+    else:
+        push_error("CRJ-900 model not found")
 
     smoke = GPUParticles3D.new()
-    smoke.amount = 72
+    smoke.amount = 48
     smoke.lifetime = 4.0
     smoke.emitting = false
     var smoke_quad := QuadMesh.new()
@@ -67,7 +73,7 @@ func _build_aircraft() -> void:
     add_child(smoke)
 
     fire = GPUParticles3D.new()
-    fire.amount = 40
+    fire.amount = 24
     fire.lifetime = 0.8
     fire.emitting = false
     var fire_quad := QuadMesh.new()
@@ -81,11 +87,12 @@ func _build_aircraft() -> void:
     add_child(fire)
 
 func _process(delta: float) -> void:
+    simulation_time += delta
     if not damage_started:
-        roll_angle = lerpf(roll_angle, -roll_input * 0.48, delta * 2.8)
+        roll_angle = lerpf(roll_angle, roll_input * 0.48, delta * 2.8)
         pitch_angle = lerpf(pitch_angle, pitch_input * 0.22, delta * 2.0)
         speed = clampf(speed + throttle_input * delta * 18.0, 150.0, 320.0)
-        position.x -= roll_input * delta * 23.0
+        position.x += roll_input * delta * 23.0
         position.y += -pitch_input * delta * 13.0
         position.y = clampf(position.y, 25.0, 260.0)
         position.z -= delta * (speed / 20.0)
@@ -125,6 +132,8 @@ func _spawn_debris() -> void:
     ]
     for part in visual_parts:
         part.visible = false
+    if is_instance_valid(aircraft_model):
+        aircraft_model.visible = false
     for i in range(shapes.size()):
         var body := RigidBody3D.new()
         body.mass = 2.0 + float(i)
@@ -164,6 +173,8 @@ func reset_simulation() -> void:
     debris.clear()
     for part in visual_parts:
         part.visible = true
+    if is_instance_valid(aircraft_model):
+        aircraft_model.visible = true
     simulation_time = 0.0
     position = initial_position
     rotation = Vector3.ZERO
