@@ -56,16 +56,52 @@ func _ocean() -> void:
     n.material_override = m
     add_child(n)
 
+func _terrain_vertex(st: SurfaceTool, x: float, z: float, center: Vector3, radius: float, noise: FastNoiseLite, base_color: Color) -> void:
+    var distance := Vector2(x, z).length()
+    var falloff := clampf(1.0 - distance / radius, 0.0, 1.0)
+    var n := noise.get_noise_2d(x * 0.8, z * 0.8)
+    var height := pow(falloff, 0.62) * (11.0 + n * 8.0)
+    var beach := Color(0.66, 0.58, 0.39)
+    var terrain_color := beach.lerp(base_color, clampf(height / 9.0, 0.0, 1.0))
+    if height > 12.0:
+        terrain_color = base_color.darkened(0.18)
+    st.set_color(terrain_color)
+    st.add_vertex(center + Vector3(x, height, z))
+
+func _terrain_triangle(st: SurfaceTool, a: Vector2, b: Vector2, c: Vector2, center: Vector3, radius: float, noise: FastNoiseLite, base_color: Color) -> void:
+    _terrain_vertex(st, a.x, a.y, center, radius, noise, base_color)
+    _terrain_vertex(st, b.x, b.y, center, radius, noise, base_color)
+    _terrain_vertex(st, c.x, c.y, center, radius, noise, base_color)
+
 func _island(center: Vector3, radius: float, color: Color) -> void:
-    var n := MeshInstance3D.new()
-    var s := SphereMesh.new()
-    s.radius = radius
-    s.height = radius * 0.55
-    n.mesh = s
-    n.position = center + Vector3(0, -radius * 0.34, 0)
-    n.scale = Vector3(1, 0.35, 0.78)
-    n.material_override = _mat(color)
-    add_child(n)
+    var noise := FastNoiseLite.new()
+    noise.seed = int(absf(center.x * 13.0 + center.z * 7.0)) + 37
+    noise.frequency = 0.035
+    noise.fractal_octaves = 4
+    var st := SurfaceTool.new()
+    st.begin(Mesh.PRIMITIVE_TRIANGLES)
+    var rings := 24
+    var segments := 64
+    for ring in range(rings):
+        var r0 := radius * float(ring) / float(rings)
+        var r1 := radius * float(ring + 1) / float(rings)
+        for seg in range(segments):
+            var a0 := TAU * float(seg) / float(segments)
+            var a1 := TAU * float(seg + 1) / float(segments)
+            var p00 := Vector2(sin(a0) * r0, cos(a0) * r0)
+            var p01 := Vector2(sin(a1) * r0, cos(a1) * r0)
+            var p10 := Vector2(sin(a0) * r1, cos(a0) * r1)
+            var p11 := Vector2(sin(a1) * r1, cos(a1) * r1)
+            _terrain_triangle(st, p00, p10, p11, center, radius, noise, color)
+            _terrain_triangle(st, p00, p11, p01, center, radius, noise, color)
+    st.generate_normals()
+    var terrain := MeshInstance3D.new()
+    terrain.mesh = st.commit()
+    var mat := StandardMaterial3D.new()
+    mat.vertex_color_use_as_albedo = true
+    mat.roughness = 0.96
+    terrain.material_override = mat
+    add_child(terrain)
 
 func _mountains() -> void:
     for i in range(9):

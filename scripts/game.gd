@@ -28,17 +28,21 @@ func _ready() -> void:
     hud.scenario_requested.connect(_on_scenario)
     hud.weather_requested.connect(_on_weather)
     hud.quality_requested.connect(_on_quality)
+    hud.control_requested.connect(_on_control)
     hud.show_message("НАБЛЮДЕНИЕ ЗА ПОЛЁТОМ")
 
 func _process(delta: float) -> void:
     elapsed += delta
     aircraft.simulation_time = elapsed
     camera_rig.simulation_time = elapsed
-    if elapsed > 18.0 and not aircraft.damage_started:
+    if elapsed > 24.0 and not aircraft.damage_started:
         aircraft.begin_visual_incident(scenario)
-    if elapsed > 42.0 and aircraft.damage_started and not aircraft.impact_finished:
+    if elapsed > 50.0 and aircraft.damage_started and not aircraft.impact_finished:
         aircraft.finish_visual_incident()
     hud.update_readout(aircraft.altitude, aircraft.speed, aircraft.incident_state)
+
+func _on_control(axis: String, value: float) -> void:
+    aircraft.set_control(axis, value)
 
 func _on_scenario(value: int) -> void:
     scenario = value
